@@ -303,7 +303,9 @@ input {
   border-top: 1px dashed var(--border);
 }
 
-input[type='text'] {
+input[type='text'],
+input[type='email'],
+input[type='password'] {
   width: 100%;
   min-height: var(--touch);
   padding: 0.75rem 1rem;
@@ -431,6 +433,81 @@ input:focus {
 
 .toast--error {
   background: var(--danger);
+}
+
+.topbar__side {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  flex-shrink: 0;
+}
+
+.auth-btn {
+  min-height: 44px;
+  padding: 0 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--primary-dark);
+  font-size: 0.85rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.link-item--readonly {
+  grid-template-columns: var(--touch) 1fr;
+}
+
+.checkbox input:disabled {
+  cursor: default;
+}
+
+.login-dialog {
+  width: min(360px, calc(100% - 2rem));
+  padding: 1.25rem;
+  border: none;
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--shadow);
+}
+
+.login-dialog::backdrop {
+  background: rgba(15, 23, 42, 0.45);
+}
+
+.login-form {
+  display: grid;
+  gap: 0.65rem;
+}
+
+.login-form h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.login-form label {
+  display: grid;
+  gap: 0.25rem;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}
+
+.login-form__error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.9rem;
+}
+
+.login-form__actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.65rem;
+}
+
+.btn:disabled {
+  opacity: 0.6;
 }
 
 @media (min-width: 640px) {

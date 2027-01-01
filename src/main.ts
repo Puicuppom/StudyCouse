@@ -1,11 +1,14 @@
 import './style.css'
 import { supabase } from './lib/supabase'
+import { checkAccess, type Access } from './lib/access'
+import { openLogin } from './login'
 import type { CategoryWithLinks, StudyCategory, StudyLink } from './types'
 
 const app = document.querySelector<HTMLDivElement>('#app')!
 
 let categories: CategoryWithLinks[] = []
 let expandedCategories = new Set<string>()
+let access: Access = { signedIn: false, canEdit: false }
 
 function escapeHtml(text: string): string {
   return text
@@ -49,13 +52,14 @@ function renderCategory(category: CategoryWithLinks): string {
           ${category.links
             .map(
               (link) => `
-            <li class="link-item ${link.completed ? 'link-item--done' : ''}" data-link-id="${link.id}">
-              <label class="checkbox" aria-label="ติ๊กว่าเรียนแล้ว">
+            <li class="link-item ${access.canEdit ? '' : 'link-item--readonly'} ${link.completed ? 'link-item--done' : ''}" data-link-id="${link.id}">
+              <label class="checkbox" aria-label="เรียนแล้ว">
                 <input
                   type="checkbox"
                   class="toggle-complete"
                   data-link-id="${link.id}"
                   ${link.completed ? 'checked' : ''}
+                  ${access.canEdit ? '' : 'disabled'}
                 />
                 <span class="checkbox__mark"></span>
               </label>
@@ -67,14 +71,18 @@ function renderCategory(category: CategoryWithLinks): string {
               >
                 ${escapeHtml(link.title)}
               </a>
-              <button
+              ${
+                access.canEdit
+                  ? `<button
                 type="button"
                 class="icon-btn delete-link"
                 data-link-id="${link.id}"
                 aria-label="ลบลิงก์"
               >
                 ✕
-              </button>
+              </button>`
+                  : ''
+              }
             </li>
           `,
             )
@@ -103,7 +111,9 @@ function renderCategory(category: CategoryWithLinks): string {
       </div>
       <div class="category-card__body ${expanded ? 'category-card__body--open' : ''}">
         ${linksHtml}
-        <form class="add-link-form" data-category-id="${category.id}">
+        ${
+          access.canEdit
+            ? `<form class="add-link-form" data-category-id="${category.id}">
           <input
             type="text"
             name="title"
@@ -127,7 +137,9 @@ function renderCategory(category: CategoryWithLinks): string {
           data-category-id="${category.id}"
         >
           ลบหมวดหมู่นี้
-        </button>
+        </button>`
+            : ''
+        }
       </div>
     </article>
   `
@@ -151,8 +163,13 @@ function render(): void {
             <p>${categories.length} หมวด · ${totalDone}/${totalLinks} เรียนแล้ว</p>
           </div>
         </div>
-        <div class="topbar__ring" style="--progress: ${totalPercent}">
-          <span>${totalPercent}%</span>
+        <div class="topbar__side">
+          <button type="button" id="auth-button" class="auth-btn">
+            ${access.signedIn ? 'ออกจากระบบ' : 'เข้าสู่ระบบ'}
+          </button>
+          <div class="topbar__ring" style="--progress: ${totalPercent}">
+            <span>${totalPercent}%</span>
+          </div>
         </div>
       </header>
 
@@ -161,14 +178,16 @@ function render(): void {
           categories.length === 0
             ? `<div class="empty-panel">
                 <p>ยังไม่มีหมวดหมู่</p>
-                <span>กดปุ่ม + ด้านล่างเพื่อเริ่มต้น</span>
+                ${access.canEdit ? '<span>กดปุ่ม + ด้านล่างเพื่อเริ่มต้น</span>' : ''}
               </div>`
             : categories.map(renderCategory).join('')
         }
       </section>
     </div>
 
-    <div class="bottom-bar">
+    ${
+      access.canEdit
+        ? `<div class="bottom-bar">
       <form id="add-category-form" class="add-category-form">
         <input
           type="text"
@@ -181,7 +200,9 @@ function render(): void {
           +
         </button>
       </form>
-    </div>
+    </div>`
+        : ''
+    }
 
     <div id="toast" class="toast" hidden></div>
   `
@@ -232,14 +253,57 @@ async function loadData(): Promise<void> {
 }
 
 async function init(): Promise<void> {
-  try {
-    await loadData()
-  } catch (error) {
-    console.error(error)
-    showToast('โหลดข้อมูลไม่สำเร็จ', true)
+  let failed = ''
+  const [dataResult, accessResult] = await Promise.allSettled([loadData(), checkAccess()])
+
+  if (accessResult.status === 'fulfilled') {
+    access = accessResult.value
+  } else {
+    console.error(accessResult.reason)
+    failed = 'ตรวจสิทธิ์ไม่สำเร็จ ลองโหลดหน้าใหม่'
+  }
+  if (dataResult.status === 'rejected') {
+    console.error(dataResult.reason)
+    failed = 'โหลดข้อมูลไม่สำเร็จ'
   }
 
   render()
+  if (failed) showToast(failed, true)
+
+  // ล็อกอินหมดอายุ หรือออกจากระบบในแท็บอื่น
+  supabase.auth.onAuthStateChange((event) => {
+    if (event === 'SIGNED_OUT' && access.signedIn) {
+      access = { signedIn: false, canEdit: false }
+      render()
+    }
+  })
+}
+
+async function handleAuthButton(): Promise<void> {
+  if (!access.signedIn) {
+    openLogin(async () => {
+      access = await checkAccess()
+      render()
+      if (access.canEdit) showToast('เข้าสู่ระบบแล้ว')
+      else showToast('บัญชีนี้ดูได้อย่างเดียว', true)
+    })
+    return
+  }
+
+  // local: ออกเฉพาะเครื่องนี้ ไม่กระทบเครื่องอื่น
+  const { error } = await supabase.auth.signOut({ scope: 'local' })
+  if (error) {
+    console.error(error)
+    showToast('ออกจากระบบไม่สำเร็จ', true)
+    return
+  }
+  access = { signedIn: false, canEdit: false }
+  render()
+}
+
+// ฐานข้อมูลไม่แจ้ง error เมื่อไม่มีสิทธิ์แก้/ลบ แต่จะไม่มีแถวไหนเปลี่ยน
+function assertChanged(rows: unknown[] | null): void {
+  if (!rows || rows.length === 0) throw new Error('ไม่มีสิทธิ์แก้ไข หรือรายการนี้ถูกลบไปแล้ว')
 }
 
 async function addCategory(name: string): Promise<void> {
@@ -258,8 +322,13 @@ async function addCategory(name: string): Promise<void> {
 }
 
 async function deleteCategory(id: string): Promise<void> {
-  const { error } = await supabase.from('study_categories').delete().eq('id', id)
+  const { data, error } = await supabase
+    .from('study_categories')
+    .delete()
+    .eq('id', id)
+    .select('id')
   if (error) throw error
+  assertChanged(data)
 
   categories = categories.filter((c) => c.id !== id)
   expandedCategories.delete(id)
@@ -291,12 +360,14 @@ async function addLink(categoryId: string, title: string, url: string): Promise<
 }
 
 async function toggleComplete(linkId: string, completed: boolean): Promise<void> {
-  const { error } = await supabase
+  const { data, error } = await supabase
     .from('study_links')
     .update({ completed })
     .eq('id', linkId)
+    .select('id')
 
   if (error) throw error
+  assertChanged(data)
 
   for (const category of categories) {
     const link = category.links.find((l) => l.id === linkId)
@@ -310,8 +381,9 @@ async function toggleComplete(linkId: string, completed: boolean): Promise<void>
 }
 
 async function deleteLink(linkId: string): Promise<void> {
-  const { error } = await supabase.from('study_links').delete().eq('id', linkId)
+  const { data, error } = await supabase.from('study_links').delete().eq('id', linkId).select('id')
   if (error) throw error
+  assertChanged(data)
 
   for (const category of categories) {
     category.links = category.links.filter((l) => l.id !== linkId)
@@ -322,6 +394,10 @@ async function deleteLink(linkId: string): Promise<void> {
 }
 
 function bindEvents(): void {
+  document.querySelector<HTMLButtonElement>('#auth-button')?.addEventListener('click', () => {
+    void handleAuthButton()
+  })
+
   document.querySelector<HTMLFormElement>('#add-category-form')?.addEventListener(
     'submit',
     async (event) => {
