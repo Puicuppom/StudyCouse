@@ -15,7 +15,9 @@
 
 เปิด [SQL Editor](https://supabase.com/dashboard/project/rwsyiiulfbolymxppvmy/sql/new) แล้วรันไฟล์ `supabase/schema.sql` (รันซ้ำได้)
 
-จากนั้นเพิ่มอีเมลของคนที่แก้ไขได้ใน SQL Editor โดยอีเมลนั้นต้องมีบัญชีใน Supabase Authentication แล้ว
+ถ้าฐานข้อมูลใช้ร่วมกับแอปอื่นและมีตาราง `app_access` ให้จัดการคนที่แก้ไขได้ในตารางนั้น (`app` = `StudyCouse`)
+
+ถ้าไม่มี ให้เพิ่มอีเมลของคนที่แก้ไขได้ใน SQL Editor โดยอีเมลนั้นต้องมีบัญชีใน Supabase Authentication แล้ว
 
 ```sql
 insert into public.study_editors (email) values ('อีเมลตัวพิมพ์เล็ก') on conflict do nothing;
