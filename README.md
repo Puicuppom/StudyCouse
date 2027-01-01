@@ -7,12 +7,21 @@
 - สร้างหมวดหมู่เรียน
 - ใส่ลิงก์เนื้อหา (คลิกเปิดได้)
 - ติ๊กว่าเรียนแล้ว พร้อม progress bar
+- ทุกคนดูได้โดยไม่ต้องล็อกอิน แต่เพิ่ม ติ๊ก และลบได้เฉพาะเจ้าของที่ล็อกอิน
 
 ## เริ่มใช้งาน
 
 ### 1. ตั้งค่าฐานข้อมูล Supabase
 
-เปิด [SQL Editor](https://supabase.com/dashboard/project/rwsyiiulfbolymxppvmy/sql/new) แล้วรันไฟล์ `supabase/schema.sql`
+เปิด [SQL Editor](https://supabase.com/dashboard/project/rwsyiiulfbolymxppvmy/sql/new) แล้วรันไฟล์ `supabase/schema.sql` (รันซ้ำได้)
+
+จากนั้นเพิ่มอีเมลของคนที่แก้ไขได้ใน SQL Editor โดยอีเมลนั้นต้องมีบัญชีใน Supabase Authentication แล้ว
+
+```sql
+insert into public.study_editors (email) values ('อีเมลตัวพิมพ์เล็ก') on conflict do nothing;
+```
+
+อย่า commit อีเมลจริงลง repo นี้ เพราะเป็น public
 
 ### 2. รันแอป
 
